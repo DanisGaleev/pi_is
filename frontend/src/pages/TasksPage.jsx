@@ -1,10 +1,26 @@
 import { useEffect, useState } from 'react';
-import { listTasks, listUsers, updateTask } from '../api';
+import {
+  addTaskAssignee,
+  attachmentDownloadUrl,
+  listTasks,
+  listUsers,
+  removeTaskAssignee,
+  updateTask,
+  uploadTaskAttachment,
+} from '../api';
 
 const DONE_STATUSES = new Set(['выполнена', 'завершена', 'закрыта', 'done']);
+const MAX_TASK_ASSIGNEES = 3;
 
 function isDone(status) {
   return DONE_STATUSES.has(String(status || '').trim().toLowerCase());
+}
+
+function formatSize(bytes) {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
 export default function TasksPage({ user, onOpenIncident }) {
@@ -16,7 +32,6 @@ export default function TasksPage({ user, onOpenIncident }) {
   const [savingId, setSavingId] = useState(null);
   const [reassigningId, setReassigningId] = useState(null);
   const [error, setError] = useState('');
-  const canEditOperational = ['ib_specialist', 'sysadmin', 'it_head'].includes(user?.role);
 
   async function loadTasks(currentScope = scope) {
     setLoading(true);
@@ -25,7 +40,7 @@ export default function TasksPage({ user, onOpenIncident }) {
       const params = currentScope === 'me' ? { assigned_to: 'me' } : {};
       const [data, usersData] = await Promise.all([
         listTasks(params),
-        canEditOperational ? listUsers({ assignable: true }) : Promise.resolve([]),
+        listUsers({ assignable: true }),
       ]);
       setTasks(data);
       setAssignableUsers(usersData);
@@ -66,17 +81,43 @@ export default function TasksPage({ user, onOpenIncident }) {
     }
   }
 
-  async function handleReassign(task, newAssigneeId) {
-    if (!newAssigneeId || Number(newAssigneeId) === task.assigned_to) return;
+  async function handleAddAssignee(task, newAssigneeId) {
+    if (!newAssigneeId) return;
     setReassigningId(task.id);
     setError('');
     try {
-      await updateTask(task.id, { assigned_to: Number(newAssigneeId) });
+      await addTaskAssignee(task.id, Number(newAssigneeId));
       await loadTasks(scope);
     } catch (err) {
-      setError(err.message || 'Не удалось сменить исполнителя');
+      setError(err.message || 'Не удалось добавить исполнителя');
     } finally {
       setReassigningId(null);
+    }
+  }
+
+  async function handleRemoveAssignee(task, userId) {
+    setReassigningId(task.id);
+    setError('');
+    try {
+      await removeTaskAssignee(task.id, userId);
+      await loadTasks(scope);
+    } catch (err) {
+      setError(err.message || 'Не удалось снять исполнителя');
+    } finally {
+      setReassigningId(null);
+    }
+  }
+
+  async function handleUploadFile(task, e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      await uploadTaskAttachment(task.id, file);
+      await loadTasks(scope);
+    } catch (err) {
+      setError(err.message || 'Не удалось загрузить файл');
     }
   }
 
@@ -117,7 +158,8 @@ export default function TasksPage({ user, onOpenIncident }) {
                   <th>ID</th>
                   <th>Инцидент</th>
                   <th>Задача</th>
-                  <th>Исполнитель</th>
+                  <th>Исполнители</th>
+                  <th>Файлы</th>
                   <th>Статус</th>
                   <th>Результат выполнения</th>
                   <th>Действие</th>
@@ -128,13 +170,11 @@ export default function TasksPage({ user, onOpenIncident }) {
                   const done = isDone(task.status);
                   return (
                     <tr key={task.id}>
-                      <td className="mono">#{task.id}</td>
+                      <td>#{task.id}</td>
                       <td>
                         <button
                           type="button"
                           className="btn btn-sm"
-                          title={`#${task.incident_id} ${task.incident_title || 'Открыть'}`}
-                          style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block' }}
                           onClick={() => onOpenIncident && onOpenIncident(task.incident_id)}
                         >
                           #{task.incident_id} {task.incident_title || 'Открыть'}
@@ -144,69 +184,92 @@ export default function TasksPage({ user, onOpenIncident }) {
                         <div style={{ fontWeight: 600 }}>{task.title}</div>
                         {task.description && <div className="muted">{task.description}</div>}
                       </td>
-                      <td style={{ width: 165, minWidth: 150 }}>
-                        {canEditOperational ? (
+                      <td style={{ minWidth: 200 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '4px' }}>
+                          {(task.assignees && task.assignees.length > 0
+                            ? task.assignees
+                            : task.assigned_to_user
+                            ? [task.assigned_to_user]
+                            : []
+                          ).map((a) => (
+                            <span key={a.id} className="badge status-progress">
+                              {a.label}
+                              {!done && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveAssignee(task, a.id)}
+                                  style={{ marginLeft: '4px', border: 'none', background: 'none', cursor: 'pointer' }}
+                                  title="Снять исполнителя"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                        {!done && (task.assignees?.length || 0) < MAX_TASK_ASSIGNEES && (
                           <select
-                            value={task.assigned_to || ''}
-                            title={
-                              assignableUsers.find((u) => u.id === task.assigned_to)?.label ||
-                              task.assigned_to_user?.label ||
-                              ''
-                            }
-                            style={{ fontSize: '12.5px', padding: '6px 8px' }}
-                            onChange={(e) => handleReassign(task, e.target.value)}
-                            disabled={done || reassigningId === task.id}
+                            value=""
+                            onChange={(e) => handleAddAssignee(task, e.target.value)}
+                            disabled={reassigningId === task.id}
                           >
-                            {!assignableUsers.some((u) => u.id === task.assigned_to) && (
-                              <option value={task.assigned_to || ''}>
-                                {task.assigned_to_user?.label || '-'}
-                              </option>
-                            )}
-                            {assignableUsers.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.label}
-                              </option>
-                            ))}
+                            <option value="">+ исполнитель</option>
+                            {assignableUsers
+                              .filter((u) => !(task.assignees || []).some((a) => a.id === u.id))
+                              .map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.label}
+                                </option>
+                              ))}
                           </select>
-                        ) : (
-                          <span className="muted">{task.assigned_to_user?.label || '-'}</span>
                         )}
+                      </td>
+                      <td style={{ minWidth: 150 }}>
+                        {(task.attachments || []).map((a) => (
+                          <div key={a.id}>
+                            <a href={attachmentDownloadUrl(a.id)} target="_blank" rel="noreferrer">
+                              📎 {a.filename}
+                            </a>{' '}
+                            <span className="muted">({formatSize(a.size_bytes)})</span>
+                          </div>
+                        ))}
+                        <label className="btn btn-sm" style={{ display: 'inline-block', marginTop: '4px', cursor: 'pointer' }}>
+                          + файл
+                          <input
+                            type="file"
+                            style={{ display: 'none' }}
+                            onChange={(e) => handleUploadFile(task, e)}
+                          />
+                        </label>
                       </td>
                       <td>
                         <span className={`badge ${done ? 'status-closed' : 'status-progress'}`}>
                           {task.status}
                         </span>
                       </td>
-                      <td style={{ minWidth: 135 }}>
-                        {canEditOperational ? (
-                          <input
-                            type="text"
-                            value={results[task.id] ?? ''}
-                            title={results[task.id] ?? ''}
-                            onChange={(e) =>
-                              setResults((prev) => ({ ...prev, [task.id]: e.target.value }))
-                            }
-                            placeholder="Краткий итог выполнения"
-                            disabled={done}
-                          />
-                        ) : (
-                          <span>{task.result || '—'}</span>
-                        )}
+                      <td style={{ minWidth: 220 }}>
+                        <input
+                          type="text"
+                          value={results[task.id] ?? ''}
+                          onChange={(e) =>
+                            setResults((prev) => ({ ...prev, [task.id]: e.target.value }))
+                          }
+                          placeholder="Краткий итог выполнения"
+                          disabled={done}
+                        />
                       </td>
                       <td>
                         {done ? (
                           <span className="muted">Завершена</span>
-                        ) : canEditOperational ? (
+                        ) : (
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
                             disabled={savingId === task.id}
                             onClick={() => handleComplete(task)}
                           >
-                            {savingId === task.id ? 'Сохранение...' : 'Завершить'}
+                            {savingId === task.id ? 'Сохранение...' : 'Завершить задачу'}
                           </button>
-                        ) : (
-                          <span className="muted">Только чтение</span>
                         )}
                       </td>
                     </tr>
