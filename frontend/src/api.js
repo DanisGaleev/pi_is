@@ -31,7 +31,9 @@ async function request(path, options = {}) {
   }
 
   let body = options.body;
-  if (body !== undefined && typeof body !== 'string') {
+  if (body instanceof FormData) {
+    // let the browser set the multipart boundary itself
+  } else if (body !== undefined && typeof body !== 'string') {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(body);
   }
@@ -177,4 +179,112 @@ export function getMonthlyReport(year, month) {
 
 export function getByTypeReport(year, month) {
   return request(`/api/reports/by-type${toQuery({ year, month })}`);
+}
+
+// --- Вложения ---
+
+export function listIncidentAttachments(incidentId, taskId) {
+  return request(`/api/incidents/${incidentId}/attachments${toQuery({ task_id: taskId })}`);
+}
+
+export function uploadIncidentAttachment(incidentId, file, taskId) {
+  const form = new FormData();
+  form.append('file', file);
+  if (taskId) form.append('task_id', String(taskId));
+  return request(`/api/incidents/${incidentId}/attachments`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function listTaskAttachments(taskId) {
+  return request(`/api/tasks/${taskId}/attachments`);
+}
+
+export function uploadTaskAttachment(taskId, file) {
+  const form = new FormData();
+  form.append('file', file);
+  return request(`/api/tasks/${taskId}/attachments`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function attachExistingFileToTask(taskId, attachmentId) {
+  return request(`/api/tasks/${taskId}/attachments/${attachmentId}`, {
+    method: 'POST',
+  });
+}
+
+export function detachTaskAttachment(taskId, attachmentId, deleteFile = false) {
+  return request(
+    `/api/tasks/${taskId}/attachments/${attachmentId}${toQuery({ delete_file: deleteFile })}`,
+    { method: 'DELETE' }
+  );
+}
+
+export function deleteAttachment(attachmentId) {
+  return request(`/api/attachments/${attachmentId}`, { method: 'DELETE' });
+}
+
+export function attachmentDownloadUrl(attachmentId) {
+  return `/api/attachments/${attachmentId}/download`;
+}
+
+// --- Мульти-исполнители задач ---
+
+export function setTaskAssignees(taskId, assigneeIds) {
+  return request(`/api/tasks/${taskId}/assignees`, {
+    method: 'PUT',
+    body: { assignee_ids: assigneeIds },
+  });
+}
+
+export function addTaskAssignee(taskId, userId) {
+  return request(`/api/tasks/${taskId}/assignees`, {
+    method: 'POST',
+    body: { user_id: userId },
+  });
+}
+
+export function removeTaskAssignee(taskId, userId) {
+  return request(`/api/tasks/${taskId}/assignees/${userId}`, { method: 'DELETE' });
+}
+
+// --- Telegram-уведомления ---
+
+export function getTelegramConfig() {
+  return request('/api/telegram/config');
+}
+
+export function updateTelegramConfig(data) {
+  return request('/api/telegram/config', { method: 'PUT', body: data });
+}
+
+export function verifyTelegramConnection() {
+  return request('/api/telegram/verify', { method: 'POST' });
+}
+
+export function discoverTelegramChats(offset) {
+  return request(`/api/telegram/discover${toQuery({ offset })}`);
+}
+
+export function listTelegramSubscriptions() {
+  return request('/api/telegram/subscriptions');
+}
+
+export function createTelegramSubscription(data) {
+  return request('/api/telegram/subscriptions', { method: 'POST', body: data });
+}
+
+export function updateTelegramSubscription(subId, data) {
+  return request(`/api/telegram/subscriptions/${subId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteTelegramSubscription(subId) {
+  return request(`/api/telegram/subscriptions/${subId}`, { method: 'DELETE' });
+}
+
+export function sendTelegramTest(chatId, message) {
+  return request('/api/telegram/test', { method: 'POST', body: { chat_id: chatId, message } });
 }
