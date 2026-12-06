@@ -1,16 +1,32 @@
 import { useEffect, useState } from "react";
 import {
+  addTaskAssignee,
+  attachmentDownloadUrl,
   changeIncidentStatus,
   confirmRkn,
   createTask,
+  deleteAttachment,
   getIncident,
   getRkn,
+  listIncidentAttachments,
   listInstructions,
   listUsers,
+  removeTaskAssignee,
   updateIncident,
   updateRkn,
   updateStep,
+  uploadIncidentAttachment,
+  uploadTaskAttachment,
 } from "../api";
+
+const MAX_TASK_ASSIGNEES = 3;
+
+function formatSize(bytes) {
+  if (!bytes && bytes !== 0) return "";
+  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+}
 
 const INCIDENT_TYPES = [
   "Вирус / Вредоносное ПО",
@@ -116,44 +132,31 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
 
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDesc, setTaskDesc] = useState("");
-  const [taskAssignee, setTaskAssignee] = useState("");
+  const [taskAssigneeIds, setTaskAssigneeIds] = useState([]);
   const [taskDueDate, setTaskDueDate] = useState("");
   const [assignableUsers, setAssignableUsers] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [incidentAttachments, setIncidentAttachments] = useState([]);
+  const [uploadingIncidentFile, setUploadingIncidentFile] = useState(false);
 
   const isSysadmin = user?.role === "sysadmin";
   const isLawyer = user?.role === "lawyer";
-  const canEditOperational = ["ib_specialist", "sysadmin", "it_head"].includes(
-    user?.role
-  );
-  const canMarkPdn = ["ib_specialist", "it_head", "lawyer"].includes(
-    user?.role
-  );
-  const canViewRkn = [
-    "ib_specialist",
-    "it_head",
-    "lawyer",
-    "director",
-    "chief_accountant",
-  ].includes(user?.role);
-  const canEditRkn = ["ib_specialist", "it_head", "lawyer"].includes(
-    user?.role
-  );
-  const canViewTasks = !isLawyer;
   const [rknConfirmText, setRknConfirmText] = useState("");
 
   async function loadAll() {
     setLoading(true);
     setError("");
     try {
-      const [incData, instrData, usersData] = await Promise.all([
+      const [incData, instrData, usersData, attachmentsData] = await Promise.all([
         getIncident(incidentId),
         listInstructions(),
-        canEditOperational ? listUsers({ assignable: true }) : Promise.resolve([]),
+        listUsers({ assignable: true }),
+        listIncidentAttachments(incidentId).catch(() => []),
       ]);
       setIncident(incData);
       setInstructions(instrData);
       setAssignableUsers(usersData);
+      setIncidentAttachments(attachmentsData);
       setClassForm({
         incident_type: incData.incident_type || INCIDENT_TYPES[0],
         severity: incData.severity || "medium",
@@ -163,7 +166,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
         setOutcome(incData.outcome);
       }
 
-      if (incData.has_personal_data === 1 && canViewRkn) {
+      if (incData.has_personal_data === 1 && !isSysadmin) {
         const rknData = await getRkn(incidentId);
         setRkn(rknData);
         setRknDraft(rknData.rkn_draft || "");
@@ -296,12 +299,8 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
   async function handleCreateTask(e) {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    if (!taskDesc.trim()) {
-      setError("Укажите детали задачи");
-      return;
-    }
-    if (!taskAssignee) {
-      setError("Выберите исполнителя задачи");
+    if (taskAssigneeIds.length === 0) {
+      setError("Выберите хотя бы одного исполнителя задачи");
       return;
     }
     if (!taskDueDate) {
@@ -315,12 +314,12 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
       await createTask(incidentId, {
         title: taskTitle.trim(),
         description: taskDesc.trim(),
-        assigned_to: Number(taskAssignee),
+        assignee_ids: taskAssigneeIds,
         due_date: new Date(taskDueDate).toISOString(),
       });
       setTaskTitle("");
       setTaskDesc("");
-      setTaskAssignee("");
+      setTaskAssigneeIds([]);
       setTaskDueDate("");
       setNotice("Задача создана");
       await loadAll();
@@ -328,6 +327,78 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
       setError(err.message || "Не удалось создать задачу");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function toggleTaskAssignee(userId) {
+    setTaskAssigneeIds((prev) =>
+      prev.includes(userId)
+        ? prev.filter((id) => id !== userId)
+        : prev.length < MAX_TASK_ASSIGNEES
+        ? [...prev, userId]
+        : prev
+    );
+  }
+
+  async function handleAddTaskAssignee(taskId, userId) {
+    if (!userId) return;
+    setError("");
+    try {
+      await addTaskAssignee(taskId, Number(userId));
+      await loadAll();
+    } catch (err) {
+      setError(err.message || "Не удалось добавить исполнителя");
+    }
+  }
+
+  async function handleRemoveTaskAssignee(taskId, userId) {
+    setError("");
+    try {
+      await removeTaskAssignee(taskId, userId);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || "Не удалось снять исполнителя");
+    }
+  }
+
+  async function handleUploadIncidentFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingIncidentFile(true);
+    setError("");
+    try {
+      await uploadIncidentAttachment(incidentId, file);
+      const attachmentsData = await listIncidentAttachments(incidentId);
+      setIncidentAttachments(attachmentsData);
+      setNotice("Файл загружен");
+    } catch (err) {
+      setError(err.message || "Не удалось загрузить файл");
+    } finally {
+      setUploadingIncidentFile(false);
+    }
+  }
+
+  async function handleDeleteIncidentAttachment(attachmentId) {
+    setError("");
+    try {
+      await deleteAttachment(attachmentId);
+      setIncidentAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+    } catch (err) {
+      setError(err.message || "Не удалось удалить файл");
+    }
+  }
+
+  async function handleUploadTaskFile(taskId, e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      await uploadTaskAttachment(taskId, file);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || "Не удалось загрузить файл к задаче");
     }
   }
 
@@ -387,7 +458,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {canEditOperational && incident.status !== "В работе" && incident.status !== "Закрыт" && (
+          {!isLawyer && incident.status !== "В работе" && incident.status !== "Закрыт" && (
             <button
               type="button"
               className="btn btn-primary"
@@ -397,7 +468,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               Взять в работу
             </button>
           )}
-          {canEditOperational && incident.status !== "На проверке" && incident.status !== "Закрыт" && (
+          {!isLawyer && incident.status !== "На проверке" && incident.status !== "Закрыт" && (
             <button
               type="button"
               className="btn btn-dark"
@@ -407,7 +478,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               На проверку
             </button>
           )}
-          {canEditOperational && incident.status !== "Закрыт" && (
+          {!isLawyer && incident.status !== "Закрыт" && (
             <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <select
                 value={outcome}
@@ -485,89 +556,114 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
           <div className="card-header">
             <h2>Классификация</h2>
           </div>
-          {!canEditOperational && !canMarkPdn ? (
-            <div className="grid-2" style={{ gap: "8px", fontSize: "13px" }}>
-              <div>
-                <span className="muted">Тип инцидента:</span>{" "}
-                <strong>{incident.incident_type || "-"}</strong>
-              </div>
-              <div>
-                <span className="muted">Важность:</span>{" "}
-                <strong>{SEVERITY_LABELS[incident.severity] || incident.severity}</strong>
-              </div>
-              <div>
-                <span className="muted">Затрагивает ПДн:</span>{" "}
-                <strong>{incident.has_personal_data === 1 ? "Да" : "Нет"}</strong>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSaveClassification}>
-              {canEditOperational && (
-                <>
-                  <div className="form-field">
-                    <label htmlFor="cls-type">Тип инцидента</label>
-                    <select
-                      id="cls-type"
-                      value={classForm.incident_type}
-                      onChange={(e) =>
-                        setClassForm({ ...classForm, incident_type: e.target.value })
-                      }
-                    >
-                      {INCIDENT_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="cls-severity">Важность</label>
-                    <select
-                      id="cls-severity"
-                      value={classForm.severity}
-                      onChange={(e) =>
-                        setClassForm({ ...classForm, severity: e.target.value })
-                      }
-                    >
-                      {SEVERITIES.map((s) => (
-                        <option key={s.value} value={s.value}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </>
-              )}
-              {canMarkPdn && (
+          <form onSubmit={handleSaveClassification}>
+            {!isLawyer && (
+              <>
                 <div className="form-field">
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={classForm.has_personal_data}
-                      onChange={(e) =>
-                        setClassForm({
-                          ...classForm,
-                          has_personal_data: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>Утечка / затрагивание ПДн</span>
-                  </label>
+                  <label htmlFor="cls-type">Тип инцидента</label>
+                  <select
+                    id="cls-type"
+                    value={classForm.incident_type}
+                    onChange={(e) =>
+                      setClassForm({ ...classForm, incident_type: e.target.value })
+                    }
+                  >
+                    {INCIDENT_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={saving}
-              >
-                Сохранить классификацию
-              </button>
-            </form>
-          )}
+                <div className="form-field">
+                  <label htmlFor="cls-severity">Важность</label>
+                  <select
+                    id="cls-severity"
+                    value={classForm.severity}
+                    onChange={(e) =>
+                      setClassForm({ ...classForm, severity: e.target.value })
+                    }
+                  >
+                    {SEVERITIES.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+            {!isSysadmin && (
+              <div className="form-field">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={classForm.has_personal_data}
+                    onChange={(e) =>
+                      setClassForm({
+                        ...classForm,
+                        has_personal_data: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>Утечка / затрагивание ПДн</span>
+                </label>
+              </div>
+            )}
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={saving}
+            >
+              Сохранить классификацию
+            </button>
+          </form>
         </div>
       </div>
 
-      {incident.has_personal_data === 1 && canViewRkn && rkn && (
+      {!isLawyer && (
+        <div className="card">
+          <div className="card-header">
+            <h2>Файлы инцидента ({incidentAttachments.length})</h2>
+          </div>
+          {incidentAttachments.length === 0 ? (
+            <div className="muted">Файлов пока нет.</div>
+          ) : (
+            <ul className="timeline">
+              {incidentAttachments.map((a) => (
+                <li key={a.id} className="timeline-item">
+                  <a href={attachmentDownloadUrl(a.id)} target="_blank" rel="noreferrer">
+                    📎 {a.filename}
+                  </a>{" "}
+                  <span className="muted">
+                    ({formatSize(a.size_bytes)}) — {a.uploaded_by_user?.label || "-"},{" "}
+                    {formatDateTime(a.uploaded_at)}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ marginLeft: "8px" }}
+                    onClick={() => handleDeleteIncidentAttachment(a.id)}
+                  >
+                    Удалить
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="btn btn-primary btn-sm" style={{ display: "inline-block", marginTop: "8px", cursor: "pointer" }}>
+            {uploadingIncidentFile ? "Загрузка..." : "+ Прикрепить файл"}
+            <input
+              type="file"
+              style={{ display: "none" }}
+              disabled={uploadingIncidentFile}
+              onChange={handleUploadIncidentFile}
+            />
+          </label>
+        </div>
+      )}
+
+      {incident.has_personal_data === 1 && !isSysadmin && rkn && (
         <div className="card rkn-box">
           <div className="card-header">
             <h2>Контроль сроков РКН (152-ФЗ)</h2>
@@ -603,20 +699,17 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               id="rkn-draft"
               rows={7}
               value={rknDraft}
-              readOnly={!canEditRkn}
               onChange={(e) => setRknDraft(e.target.value)}
             />
           </div>
-          {canEditRkn && (
-            <button
-              type="button"
-              className="btn btn-dark"
-              disabled={saving}
-              onClick={handleSaveRknDraft}
-            >
-              Сохранить черновик РКН
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-dark"
+            disabled={saving}
+            onClick={handleSaveRknDraft}
+          >
+            Сохранить черновик РКН
+          </button>
 
           <div style={{ marginTop: "16px", borderTop: "1px solid var(--border, #e2e2e2)", paddingTop: "12px" }}>
             {rkn.sent_at ? (
@@ -631,7 +724,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                   </div>
                 )}
               </div>
-            ) : canEditRkn ? (
+            ) : (
               <>
                 <div className="form-field">
                   <label htmlFor="rkn-confirm">Подтверждение фактической отправки (номер письма, скрин и т.п.)</label>
@@ -652,14 +745,12 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                   Подтвердить отправку в РКН
                 </button>
               </>
-            ) : (
-              <div className="muted">Уведомление в РКН ещё не отправлено.</div>
             )}
           </div>
         </div>
       )}
 
-      {canViewTasks && (
+      {!isLawyer && (
       <div className="grid-2">
         <div className="card">
           <div className="card-header">
@@ -670,7 +761,6 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
             <select
               id="instr-select"
               value={incident.instruction_id || ""}
-              disabled={!canEditOperational}
               onChange={handleInstructionChange}
             >
               <option value="">Без инструкции</option>
@@ -694,7 +784,6 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                       <input
                         type="checkbox"
                         checked={done}
-                        disabled={!canEditOperational}
                         onChange={(e) =>
                           handleStepToggle(idx, e.target.checked)
                         }
@@ -714,9 +803,8 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
 
         <div className="card">
           <div className="card-header">
-            <h2>Задачи по инциденту</h2>
+            <h2>Задачи системному администратору</h2>
           </div>
-          {canEditOperational && (
           <form onSubmit={handleCreateTask} style={{ marginBottom: "14px" }}>
             <div className="form-field">
               <label htmlFor="task-title">Поручение *</label>
@@ -730,31 +818,33 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               />
             </div>
             <div className="form-field">
-              <label htmlFor="task-desc">Детали *</label>
+              <label htmlFor="task-desc">Детали</label>
               <input
                 id="task-desc"
                 type="text"
                 value={taskDesc}
                 onChange={(e) => setTaskDesc(e.target.value)}
                 placeholder="Дополнительные указания"
-                required
               />
             </div>
             <div className="form-field">
-              <label htmlFor="task-assignee">Исполнитель *</label>
-              <select
-                id="task-assignee"
-                value={taskAssignee}
-                onChange={(e) => setTaskAssignee(e.target.value)}
-                required
-              >
-                <option value="">Выберите сотрудника...</option>
+              <label>Исполнители * (до {MAX_TASK_ASSIGNEES})</label>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "140px", overflowY: "auto" }}>
                 {assignableUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.label}
-                  </option>
+                  <label key={u.id} className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={taskAssigneeIds.includes(u.id)}
+                      disabled={
+                        !taskAssigneeIds.includes(u.id) &&
+                        taskAssigneeIds.length >= MAX_TASK_ASSIGNEES
+                      }
+                      onChange={() => toggleTaskAssignee(u.id)}
+                    />
+                    <span>{u.label}</span>
+                  </label>
                 ))}
-              </select>
+              </div>
             </div>
             <div className="form-field">
               <label htmlFor="task-due">Срок выполнения *</label>
@@ -774,7 +864,6 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               Поставить задачу
             </button>
           </form>
-          )}
 
           {(!incident.tasks || incident.tasks.length === 0) ? (
             <div className="muted">Задачи по этому инциденту отсутствуют.</div>
@@ -790,15 +879,68 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                   {t.description && (
                     <div className="muted">{t.description}</div>
                   )}
-                  <div className="muted">
-                    Исполнитель: {t.assigned_to_user?.label || "-"} | Поставил:{" "}
-                    {t.created_by_user?.label || "-"}
+                  <div className="muted">Поставил: {t.created_by_user?.label || "-"}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center", marginTop: "4px" }}>
+                    {(t.assignees && t.assignees.length > 0
+                      ? t.assignees
+                      : t.assigned_to_user
+                      ? [t.assigned_to_user]
+                      : []
+                    ).map((a) => (
+                      <span key={a.id} className="badge status-progress">
+                        {a.label}
+                        {t.status !== "Выполнена" && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTaskAssignee(t.id, a.id)}
+                            style={{ marginLeft: "6px", border: "none", background: "none", cursor: "pointer" }}
+                            title="Снять исполнителя"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    {t.status !== "Выполнена" && (t.assignees?.length || 0) < MAX_TASK_ASSIGNEES && (
+                      <select
+                        value=""
+                        onChange={(e) => handleAddTaskAssignee(t.id, e.target.value)}
+                        style={{ maxWidth: "160px" }}
+                      >
+                        <option value="">+ исполнитель</option>
+                        {assignableUsers
+                          .filter((u) => !(t.assignees || []).some((a) => a.id === u.id))
+                          .map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.label}
+                            </option>
+                          ))}
+                      </select>
+                    )}
                   </div>
                   {t.result && (
                     <div style={{ marginTop: "4px" }}>
                       Результат: {t.result}
                     </div>
                   )}
+                  <div style={{ marginTop: "6px" }}>
+                    {(t.attachments || []).map((a) => (
+                      <div key={a.id}>
+                        <a href={attachmentDownloadUrl(a.id)} target="_blank" rel="noreferrer">
+                          📎 {a.filename}
+                        </a>{" "}
+                        <span className="muted">({formatSize(a.size_bytes)})</span>
+                      </div>
+                    ))}
+                    <label className="btn btn-sm" style={{ display: "inline-block", marginTop: "4px", cursor: "pointer" }}>
+                      + файл
+                      <input
+                        type="file"
+                        style={{ display: "none" }}
+                        onChange={(e) => handleUploadTaskFile(t.id, e)}
+                      />
+                    </label>
+                  </div>
                 </li>
               ))}
             </ul>
