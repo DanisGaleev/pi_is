@@ -6,14 +6,38 @@ const ROLE_LABELS = {
   sysadmin: 'Системный администратор',
   it_head: 'Руководитель ИТ',
   lawyer: 'Юрист',
+  director: 'Директор',
   chief_accountant: 'Главный бухгалтер',
+  foreman: 'Прораб',
+  employee: 'Сотрудник',
+  telegram: 'Telegram',
 };
 
 const KIND_LABELS = {
   escalation_30m: 'Просрочка 30 мин',
   pdn_lawyer_notice: 'ПДн: уведомление юристу',
   pdn_accounting_notice: 'ПДн: уведомление бухгалтерии',
+  warning_broadcast: 'Предупреждение персоналу',
+  tg_incident_created: 'Telegram: новый инцидент',
+  tg_incident_status: 'Telegram: смена статуса',
+  tg_escalation_30m: 'Telegram: просрочка 30 мин',
+  tg_pdn_lawyer_notice: 'Telegram: ПДн юристу',
+  tg_pdn_accounting_notice: 'Telegram: ПДн бухгалтерии',
+  tg_test: 'Telegram: тест доставки',
 };
+
+function formatKind(kind) {
+  if (KIND_LABELS[kind]) return KIND_LABELS[kind];
+  if (kind?.startsWith('tg_urgent_dispatch_')) {
+    const roleKey = kind.replace('tg_urgent_dispatch_', '');
+    return `Telegram: срочно (${ROLE_LABELS[roleKey] || roleKey})`;
+  }
+  if (kind?.startsWith('urgent_dispatch_')) {
+    const roleKey = kind.replace('urgent_dispatch_', '');
+    return `Срочное уведомление (${ROLE_LABELS[roleKey] || roleKey})`;
+  }
+  return kind;
+}
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -187,6 +211,7 @@ export default function NotificationsPage({ onOpenIncident }) {
                 <tr>
                   <th>Дата и время</th>
                   <th>Тип</th>
+                  <th>Канал</th>
                   <th>Получатель</th>
                   <th>Роль</th>
                   <th>Инцидент</th>
@@ -198,18 +223,36 @@ export default function NotificationsPage({ onOpenIncident }) {
                   <tr key={item.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(item.created_at)}</td>
                     <td>
-                      <span className="badge">{KIND_LABELS[item.kind] || item.kind}</span>
+                      <span className="badge">{formatKind(item.kind)}</span>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          item.status === 'failed'
+                            ? 'severity-critical'
+                            : item.channel === 'telegram'
+                            ? 'status-new'
+                            : ''
+                        }`}
+                      >
+                        {item.channel || 'internal'}
+                        {item.status === 'failed' ? ' (ошибка)' : ''}
+                      </span>
                     </td>
                     <td>{item.recipient_name}</td>
                     <td>{ROLE_LABELS[item.recipient_role] || item.recipient_role}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onOpenIncident && onOpenIncident(item.incident_id)}
-                      >
-                        #{item.incident_id}
-                      </button>
+                      {item.incident_id ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onOpenIncident && onOpenIncident(item.incident_id)}
+                        >
+                          #{item.incident_id}
+                        </button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
                     </td>
                     <td>{item.message}</td>
                   </tr>

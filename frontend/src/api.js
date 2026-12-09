@@ -231,6 +231,34 @@ export function attachmentDownloadUrl(attachmentId) {
   return `/api/attachments/${attachmentId}/download`;
 }
 
+export async function downloadAttachment(attachmentId, filename = 'attachment') {
+  const headers = {};
+  const token = getToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(attachmentDownloadUrl(attachmentId), { headers });
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const data = await res.json();
+      detail = data?.detail || data?.message || '';
+    } catch {
+      detail = '';
+    }
+    throw new Error(detail || `Ошибка скачивания (${res.status})`);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
 // --- Мульти-исполнители задач ---
 
 export function setTaskAssignees(taskId, assigneeIds) {
@@ -287,4 +315,8 @@ export function deleteTelegramSubscription(subId) {
 
 export function sendTelegramTest(chatId, message) {
   return request('/api/telegram/test', { method: 'POST', body: { chat_id: chatId, message } });
+}
+
+export function pollTelegramUpdates(offset) {
+  return request(`/api/telegram/poll${toQuery({ offset })}`, { method: 'POST' });
 }

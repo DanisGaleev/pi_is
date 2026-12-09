@@ -6,6 +6,7 @@ import NotificationsPage from './pages/NotificationsPage';
 import ReportPage from './pages/ReportPage';
 import SimulatorPage from './pages/SimulatorPage';
 import TasksPage from './pages/TasksPage';
+import TelegramPage from './pages/TelegramPage';
 
 const ROLE_LABELS = {
   ib_specialist: 'Специалист ИБ',
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { id: 'tasks', label: 'Мои задачи' },
   { id: 'simulator', label: 'Симулятор сигналов' },
   { id: 'notifications', label: 'Журнал уведомлений' },
+  { id: 'telegram', label: 'Telegram' },
   { id: 'report', label: 'Отчёт' },
 ];
 
@@ -84,6 +86,14 @@ function NavIcon({ id }) {
       </svg>
     );
   }
+  if (id === 'telegram') {
+    return (
+      <svg {...props}>
+        <line x1="22" y1="2" x2="11" y2="13" />
+        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+      </svg>
+    );
+  }
   return (
     <svg {...props}>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -93,18 +103,30 @@ function NavIcon({ id }) {
 }
 
 const OPERATIONAL_ROLES = new Set(['ib_specialist', 'sysadmin', 'it_head']);
+const TELEGRAM_MANAGE_ROLES = new Set(['ib_specialist', 'it_head']);
 
 function canSeeNavItem(itemId, role) {
   if (itemId === 'tasks') return role !== 'lawyer';
   if (itemId === 'simulator') return OPERATIONAL_ROLES.has(role);
+  if (itemId === 'telegram') return TELEGRAM_MANAGE_ROLES.has(role);
   return true;
+}
+
+function readInitialIncidentId() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('incident');
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('incidents');
-  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  const [selectedIncidentId, setSelectedIncidentId] = useState(readInitialIncidentId);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -125,6 +147,14 @@ export default function App() {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  function clearIncidentQueryParam() {
+    if (window.location.search.includes('incident=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('incident');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  }
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -259,6 +289,7 @@ export default function App() {
                   setActiveTab(item.id);
                   if (item.id === 'incidents') {
                     setSelectedIncidentId(null);
+                    clearIncidentQueryParam();
                   }
                 }}
               >
@@ -287,7 +318,10 @@ export default function App() {
               <IncidentDetailPage
                 incidentId={selectedIncidentId}
                 user={user}
-                onBack={() => setSelectedIncidentId(null)}
+                onBack={() => {
+                  setSelectedIncidentId(null);
+                  clearIncidentQueryParam();
+                }}
               />
             ) : (
               <IncidentsPage
@@ -303,6 +337,7 @@ export default function App() {
             <SimulatorPage user={user} onOpenIncident={openIncident} />
           )}
           {activeTab === 'notifications' && <NotificationsPage onOpenIncident={openIncident} />}
+          {activeTab === 'telegram' && TELEGRAM_MANAGE_ROLES.has(user.role) && <TelegramPage />}
           {activeTab === 'report' && <ReportPage />}
         </main>
       </div>

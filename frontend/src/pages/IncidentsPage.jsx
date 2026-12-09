@@ -133,10 +133,6 @@ export default function IncidentsPage({ user, onOpenIncident }) {
       setFormError("Укажите заголовок инцидента");
       return;
     }
-    if (!form.description.trim()) {
-      setFormError("Укажите описание инцидента");
-      return;
-    }
     if (!form.incident_type) {
       setFormError("Выберите тип инцидента");
       return;
@@ -317,8 +313,7 @@ export default function IncidentsPage({ user, onOpenIncident }) {
                 onChange={(e) =>
                   setForm({ ...form, description: e.target.value })
                 }
-                placeholder="Подробности обнаружения и контекст"
-                required
+                placeholder="Подробности обнаружения и контекст (необязательно)"
               />
             </div>
             <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>

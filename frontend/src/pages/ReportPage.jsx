@@ -36,7 +36,7 @@ const ROLE_LABELS = {
   lawyer: 'Юрист',
   director: 'Директор',
   chief_accountant: 'Главный бухгалтер',
-  foreman: 'Мастер участка',
+  foreman: 'Прораб',
   employee: 'Сотрудник',
 };
 
