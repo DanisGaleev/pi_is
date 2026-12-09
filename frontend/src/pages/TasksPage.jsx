@@ -170,11 +170,13 @@ export default function TasksPage({ user, onOpenIncident }) {
                   const done = isDone(task.status);
                   return (
                     <tr key={task.id}>
-                      <td>#{task.id}</td>
+                      <td className="mono">#{task.id}</td>
                       <td>
                         <button
                           type="button"
                           className="btn btn-sm"
+                          title={`#${task.incident_id} ${task.incident_title || 'Открыть'}`}
+                          style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block' }}
                           onClick={() => onOpenIncident && onOpenIncident(task.incident_id)}
                         >
                           #{task.incident_id} {task.incident_title || 'Открыть'}
@@ -193,18 +195,18 @@ export default function TasksPage({ user, onOpenIncident }) {
                             : []
                           ).map((a) => (
                             <span key={a.id} className="badge status-progress">
-                              {a.label}
-                              {!done && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveAssignee(task, a.id)}
-                                  style={{ marginLeft: '4px', border: 'none', background: 'none', cursor: 'pointer' }}
-                                  title="Снять исполнителя"
-                                >
-                                  ×
-                                </button>
-                              )}
-                            </span>
+                                {a.label}
+                                {!done && (
+                                  <button
+                                    type="button"
+                                    className="badge-remove"
+                                    onClick={() => handleRemoveAssignee(task, a.id)}
+                                    title="Снять исполнителя"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </span>
                           ))}
                         </div>
                         {!done && (task.assignees?.length || 0) < MAX_TASK_ASSIGNEES && (
@@ -233,7 +235,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                             <span className="muted">({formatSize(a.size_bytes)})</span>
                           </div>
                         ))}
-                        <label className="btn btn-sm" style={{ display: 'inline-block', marginTop: '4px', cursor: 'pointer' }}>
+                        <label className="btn btn-sm btn-file" style={{ marginTop: '4px' }}>
                           + файл
                           <input
                             type="file"
@@ -247,10 +249,11 @@ export default function TasksPage({ user, onOpenIncident }) {
                           {task.status}
                         </span>
                       </td>
-                      <td style={{ minWidth: 220 }}>
+                      <td style={{ minWidth: 150 }}>
                         <input
                           type="text"
                           value={results[task.id] ?? ''}
+                          title={results[task.id] ?? ''}
                           onChange={(e) =>
                             setResults((prev) => ({ ...prev, [task.id]: e.target.value }))
                           }

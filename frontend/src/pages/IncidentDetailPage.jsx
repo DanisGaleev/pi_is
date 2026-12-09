@@ -440,7 +440,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
             <button type="button" className="btn btn-sm" onClick={onBack}>
               Назад к списку
             </button>
-            <span className="muted">Инцидент #{incident.id}</span>
+            <span className="mono muted">Инцидент #{incident.id}</span>
             <span className={`badge severity-${incident.severity || "medium"}`}>
               {SEVERITY_LABELS[incident.severity] || incident.severity}
             </span>
@@ -651,7 +651,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               ))}
             </ul>
           )}
-          <label className="btn btn-primary btn-sm" style={{ display: "inline-block", marginTop: "8px", cursor: "pointer" }}>
+          <label className="btn btn-primary btn-sm btn-file" style={{ marginTop: "8px" }}>
             {uploadingIncidentFile ? "Загрузка..." : "+ Прикрепить файл"}
             <input
               type="file"
@@ -829,7 +829,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
             </div>
             <div className="form-field">
               <label>Исполнители * (до {MAX_TASK_ASSIGNEES})</label>
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "140px", overflowY: "auto" }}>
+              <div className="assignee-picker">
                 {assignableUsers.map((u) => (
                   <label key={u.id} className="checkbox-label">
                     <input
@@ -892,8 +892,8 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                         {t.status !== "Выполнена" && (
                           <button
                             type="button"
+                            className="badge-remove"
                             onClick={() => handleRemoveTaskAssignee(t.id, a.id)}
-                            style={{ marginLeft: "6px", border: "none", background: "none", cursor: "pointer" }}
                             title="Снять исполнителя"
                           >
                             ×
@@ -932,7 +932,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                         <span className="muted">({formatSize(a.size_bytes)})</span>
                       </div>
                     ))}
-                    <label className="btn btn-sm" style={{ display: "inline-block", marginTop: "4px", cursor: "pointer" }}>
+                    <label className="btn btn-sm btn-file" style={{ marginTop: "4px" }}>
                       + файл
                       <input
                         type="file"
