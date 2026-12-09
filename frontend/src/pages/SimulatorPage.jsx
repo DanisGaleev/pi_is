@@ -251,7 +251,7 @@ export default function SimulatorPage({ user, onOpenIncident }) {
                 type="text"
                 value={form.source}
                 onChange={(e) => updateField('source', e.target.value)}
-                required
+                placeholder="Необязательно (по умолчанию manual)"
               />
             </div>
 
@@ -352,7 +352,7 @@ export default function SimulatorPage({ user, onOpenIncident }) {
           </div>
 
           <div className="form-field">
-            <label htmlFor="sig-body">Текст сигнала (body)</label>
+            <label htmlFor="sig-body">Текст сигнала (body) *</label>
             <textarea
               id="sig-body"
               value={form.body}

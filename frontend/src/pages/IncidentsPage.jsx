@@ -232,13 +232,14 @@ export default function IncidentsPage({ user, onOpenIncident }) {
                 />
               </div>
               <div className="form-field">
-                <label htmlFor="inc-type">Тип инцидента</label>
+                <label htmlFor="inc-type">Тип инцидента *</label>
                 <select
                   id="inc-type"
                   value={form.incident_type}
                   onChange={(e) =>
                     setForm({ ...form, incident_type: e.target.value })
                   }
+                  required
                 >
                   {INCIDENT_TYPES.map((t) => (
                     <option key={t} value={t}>

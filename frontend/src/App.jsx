@@ -217,7 +217,7 @@ export default function App() {
 
           <form onSubmit={handleLogin}>
             <div className="form-field">
-              <label htmlFor="login-username">Логин</label>
+              <label htmlFor="login-username">Логин *</label>
               <input
                 id="login-username"
                 type="text"
@@ -229,7 +229,7 @@ export default function App() {
             </div>
 
             <div className="form-field">
-              <label htmlFor="login-password">Пароль</label>
+              <label htmlFor="login-password">Пароль *</label>
               <input
                 id="login-password"
                 type="password"
