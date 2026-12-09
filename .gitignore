@@ -13,3 +13,7 @@ wheels/
 *.db
 uploads/
 node_modules/
+
+# Local VPS signal trigger script (do not commit host details)
+vps_signal.ps1
+.vps_trivy_key*

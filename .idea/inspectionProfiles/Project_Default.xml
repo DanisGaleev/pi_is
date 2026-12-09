@@ -1,0 +1,31 @@
+<component name="InspectionProjectProfileManager">
+  <profile version="1.0">
+    <option name="myName" value="Project Default" />
+    <inspection_tool class="Eslint" enabled="true" level="WARNING" enabled_by_default="true" />
+    <inspection_tool class="PyPackageRequirementsInspection" enabled="true" level="WARNING" enabled_by_default="true">
+      <option name="ignoredPackages">
+        <list>
+          <option value="openai" />
+          <option value="Requests" />
+          <option value="click" />
+          <option value="Flask" />
+          <option value="Werkzeug" />
+          <option value="python-dotenv" />
+          <option value="uuid" />
+          <option value="marshmallow" />
+          <option value="boto3" />
+          <option value="pillow" />
+          <option value="pydub" />
+          <option value="moviepy" />
+          <option value="SQLAlchemy" />
+          <option value="aiogram" />
+          <option value="geopy" />
+          <option value="beautifulsoup4" />
+          <option value="alembic" />
+          <option value="importlib-metadata" />
+          <option value="setuptools" />
+        </list>
+      </option>
+    </inspection_tool>
+  </profile>
+</component>
