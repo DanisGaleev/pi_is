@@ -688,6 +688,8 @@ class TelegramNotificationService:
             raise ValidationError("Telegram-адаптер недоступен")
         if not settings.enabled:
             raise ValidationError("Отправка Telegram-уведомлений отключена в настройках")
+        if not settings.bot_token and self.telegram_adapter._transport is None:
+            raise ValidationError("Токен Telegram-бота не настроен")
 
         if chat_id and chat_id.strip():
             existing = self.telegram_repo.get_subscription_by_chat_id(chat_id.strip())

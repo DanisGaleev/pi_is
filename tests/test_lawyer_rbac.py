@@ -592,6 +592,29 @@ class TestLawyerRbacApiMatrix(unittest.TestCase):
             200,
         )
 
+    def test_qa_regressions_step_index_and_sysadmin_data_leak(self) -> None:
+        # Invalid step indices must return 400 instead of 500/200
+        for bad_idx in (-1, 9999):
+            resp = self.client.put(
+                f"/api/incidents/{self.tech_inc_id}/steps/{bad_idx}",
+                json={"completed": True},
+                headers=self.ib_hdr,
+            )
+            self.assertEqual(resp.status_code, 400, resp.text)
+
+        # Sysadmin cannot bypass PDn creation restriction using DATA_LEAK incident_type
+        resp_leak = self.client.post(
+            "/api/incidents",
+            json={
+                "title": "Попытка создать утечку ПДн",
+                "incident_type": IncidentType.DATA_LEAK.value,
+                "source": "manual",
+                "has_personal_data": 0,
+            },
+            headers=self.sys_hdr,
+        )
+        self.assertEqual(resp_leak.status_code, 403, resp_leak.text)
+
 
 if __name__ == "__main__":
     unittest.main()

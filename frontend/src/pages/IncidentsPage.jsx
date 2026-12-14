@@ -68,6 +68,7 @@ export default function IncidentsPage({ user, onOpenIncident }) {
   const [error, setError] = useState("");
 
   const [q, setQ] = useState("");
+  const [appliedQ, setAppliedQ] = useState("");
   const [incidentType, setIncidentType] = useState("");
   const [status, setStatus] = useState("");
   const [sortBy, setSortBy] = useState("severity");
@@ -93,9 +94,12 @@ export default function IncidentsPage({ user, onOpenIncident }) {
     "director",
     "chief_accountant",
   ].includes(user?.role);
+  const createIncidentTypes = canCreatePdn
+    ? INCIDENT_TYPES
+    : INCIDENT_TYPES.filter((t) => t !== "Утечка ПДн");
 
   function currentFilters() {
-    return { q, incident_type: incidentType, status, sort_by: sortBy, sort_order: sortOrder };
+    return { q: appliedQ, incident_type: incidentType, status, sort_by: sortBy, sort_order: sortOrder };
   }
 
   async function loadIncidents(filters = currentFilters()) {
@@ -112,19 +116,23 @@ export default function IncidentsPage({ user, onOpenIncident }) {
   }
 
   useEffect(() => {
-    loadIncidents({ q, incident_type: incidentType, status, sort_by: sortBy, sort_order: sortOrder });
-  }, [incidentType, status, sortBy, sortOrder]);
+    loadIncidents({ q: appliedQ, incident_type: incidentType, status, sort_by: sortBy, sort_order: sortOrder });
+  }, [appliedQ, incidentType, status, sortBy, sortOrder]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
-    loadIncidents(currentFilters());
+    if (q === appliedQ) {
+      loadIncidents({ q, incident_type: incidentType, status, sort_by: sortBy, sort_order: sortOrder });
+    } else {
+      setAppliedQ(q);
+    }
   }
 
   function handleResetFilters() {
     setQ("");
+    setAppliedQ("");
     setIncidentType("");
     setStatus("");
-    loadIncidents({ q: "", incident_type: "", status: "", sort_by: sortBy, sort_order: sortOrder });
   }
 
   async function handleCreateSubmit(e) {
@@ -159,7 +167,7 @@ export default function IncidentsPage({ user, onOpenIncident }) {
         has_personal_data: false,
       });
       setShowForm(false);
-      await loadIncidents({ q, incident_type: incidentType, status });
+      await loadIncidents(currentFilters());
     } catch (err) {
       setFormError(err.message || "Ошибка регистрации инцидента");
     } finally {
@@ -236,12 +244,18 @@ export default function IncidentsPage({ user, onOpenIncident }) {
                 <select
                   id="inc-type"
                   value={form.incident_type}
-                  onChange={(e) =>
-                    setForm({ ...form, incident_type: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setForm({
+                      ...form,
+                      incident_type: nextType,
+                      has_personal_data:
+                        nextType === "Утечка ПДн" ? true : form.has_personal_data,
+                    });
+                  }}
                   required
                 >
-                  {INCIDENT_TYPES.map((t) => (
+                  {createIncidentTypes.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>

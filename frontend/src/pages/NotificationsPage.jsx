@@ -15,12 +15,17 @@ const ROLE_LABELS = {
 
 const KIND_LABELS = {
   escalation_30m: 'Просрочка 30 мин',
+  escalation_director: 'Повторная эскалация директору',
   pdn_lawyer_notice: 'ПДн: уведомление юристу',
   pdn_accounting_notice: 'ПДн: уведомление бухгалтерии',
+  urgent_dispatch_lawyer: 'Срочно: юристу',
+  urgent_dispatch_chief_accountant: 'Срочно: главбуху',
+  urgent_dispatch_director: 'Срочно: директору',
   warning_broadcast: 'Предупреждение персоналу',
   tg_incident_created: 'Telegram: новый инцидент',
   tg_incident_status: 'Telegram: смена статуса',
   tg_escalation_30m: 'Telegram: просрочка 30 мин',
+  tg_escalation_director: 'Telegram: эскалация директору',
   tg_pdn_lawyer_notice: 'Telegram: ПДн юристу',
   tg_pdn_accounting_notice: 'Telegram: ПДн бухгалтерии',
   tg_test: 'Telegram: тест доставки',
@@ -59,19 +64,27 @@ export default function NotificationsPage({ onOpenIncident }) {
   const [incidentId, setIncidentId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [appliedFilters, setAppliedFilters] = useState({
+    q: '',
+    incident_id: '',
+    date_from: '',
+    date_to: '',
+  });
 
-  function currentFilters() {
+  function buildFilters(overrides = appliedFilters) {
+    const rawId = String(overrides.incident_id || '').trim();
+    const parsedId = /^\d+$/.test(rawId) && Number(rawId) > 0 ? Number(rawId) : undefined;
     return {
-      q,
+      q: overrides.q || '',
       kind,
       recipient_role: recipientRole,
-      incident_id: incidentId || undefined,
-      date_from: dateFrom || undefined,
-      date_to: dateTo || undefined,
+      incident_id: parsedId,
+      date_from: overrides.date_from || undefined,
+      date_to: overrides.date_to || undefined,
     };
   }
 
-  async function loadNotifications(filters = currentFilters()) {
+  async function loadNotifications(filters = buildFilters()) {
     setLoading(true);
     setError('');
     try {
@@ -85,12 +98,27 @@ export default function NotificationsPage({ onOpenIncident }) {
   }
 
   useEffect(() => {
-    loadNotifications(currentFilters());
-  }, [kind, recipientRole]);
+    loadNotifications(buildFilters(appliedFilters));
+  }, [kind, recipientRole, appliedFilters]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
-    loadNotifications(currentFilters());
+    const rawId = incidentId.trim();
+    if (rawId && (!/^\d+$/.test(rawId) || Number(rawId) <= 0)) {
+      setError('ID инцидента должен быть положительным целым числом');
+      return;
+    }
+    const next = { q, incident_id: rawId, date_from: dateFrom, date_to: dateTo };
+    if (
+      next.q === appliedFilters.q &&
+      next.incident_id === appliedFilters.incident_id &&
+      next.date_from === appliedFilters.date_from &&
+      next.date_to === appliedFilters.date_to
+    ) {
+      loadNotifications(buildFilters(next));
+    } else {
+      setAppliedFilters(next);
+    }
   }
 
   function handleResetFilters() {
@@ -100,7 +128,7 @@ export default function NotificationsPage({ onOpenIncident }) {
     setIncidentId('');
     setDateFrom('');
     setDateTo('');
-    loadNotifications({ q: '', kind: '', recipient_role: '' });
+    setAppliedFilters({ q: '', incident_id: '', date_from: '', date_to: '' });
   }
 
   async function handleCheckEscalations() {
@@ -171,6 +199,8 @@ export default function NotificationsPage({ onOpenIncident }) {
           </select>
           <input
             type="number"
+            min="1"
+            step="1"
             value={incidentId}
             onChange={(e) => setIncidentId(e.target.value)}
             placeholder="ID инцидента"
@@ -221,7 +251,7 @@ export default function NotificationsPage({ onOpenIncident }) {
               <tbody>
                 {items.map((item) => (
                   <tr key={item.id}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(item.created_at)}</td>
+                    <td>{formatDateTime(item.created_at)}</td>
                     <td>
                       <span className="badge">{formatKind(item.kind)}</span>
                     </td>

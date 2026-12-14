@@ -266,6 +266,23 @@ class TestNotificationSearchAndFiltering(unittest.TestCase):
             [],
         )
 
+    def test_sysadmin_does_not_see_pdn_notifications(self) -> None:
+        sys_login = self.client.post(
+            "/api/auth/login",
+            json={"username": "sysadmin", "password": "password123"},
+        )
+        self.assertEqual(sys_login.status_code, 200, sys_login.text)
+        sys_hdr = {"Authorization": f"Bearer {sys_login.json()['token']}"}
+
+        sys_resp = self.client.get("/api/notifications", headers=sys_hdr)
+        self.assertEqual(sys_resp.status_code, 200, sys_resp.text)
+        sys_ids = {item["id"] for item in sys_resp.json()}
+        # n2, n3, n6 belong to incident #2 (PDn) / PDn kinds and must stay hidden
+        for pdn_id in (self.n2.id, self.n3.id, self.n6.id):
+            self.assertNotIn(pdn_id, sys_ids)
+        for non_pdn_id in (self.n1.id, self.n4.id, self.n5.id):
+            self.assertIn(non_pdn_id, sys_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -857,6 +857,56 @@ tr.clickable:hover td {
   margin-top: 10px;
 }
 
+.task-incident-btn {
+  max-width: 140px;
+}
+
+.col-task-title { min-width: 130px; }
+.col-task-assignees { min-width: 160px; }
+.col-task-files { min-width: 130px; }
+.col-task-result { min-width: 130px; }
+
+@media (max-width: 1180px) {
+  .container {
+    padding: 18px 14px 36px;
+  }
+
+  table {
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    padding: 7px 5px;
+  }
+
+  th {
+    white-space: normal;
+  }
+
+  .badge {
+    white-space: normal;
+    text-align: left;
+  }
+
+  .task-incident-btn {
+    max-width: 100px;
+    padding: 0 6px;
+  }
+
+  .col-task-title,
+  .col-task-assignees,
+  .col-task-files,
+  .col-task-result {
+    min-width: 0;
+  }
+
+  .select-compact {
+    min-width: 96px;
+    max-width: 130px;
+  }
+}
+
 @media (max-width: 960px) {
   .app-shell {
     flex-direction: column;

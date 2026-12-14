@@ -34,6 +34,7 @@ export default function TasksPage({ user, onOpenIncident }) {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
   const [reassigningId, setReassigningId] = useState(null);
+  const [fileBusyId, setFileBusyId] = useState(null);
   const [error, setError] = useState('');
   const canEditOperational = ['ib_specialist', 'sysadmin', 'it_head'].includes(user?.role);
 
@@ -116,22 +117,28 @@ export default function TasksPage({ user, onOpenIncident }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setFileBusyId(task.id);
     setError('');
     try {
       await uploadTaskAttachment(task.id, file);
       await loadTasks(scope);
     } catch (err) {
       setError(err.message || 'Не удалось загрузить файл');
+    } finally {
+      setFileBusyId(null);
     }
   }
 
   async function handleDetachFile(task, attachmentId) {
+    setFileBusyId(task.id);
     setError('');
     try {
       await detachTaskAttachment(task.id, attachmentId, false);
       await loadTasks(scope);
     } catch (err) {
       setError(err.message || 'Не удалось открепить файл');
+    } finally {
+      setFileBusyId(null);
     }
   }
 
@@ -197,15 +204,16 @@ export default function TasksPage({ user, onOpenIncident }) {
                       <td>
                         <button
                           type="button"
-                          className="btn btn-sm"
+                          className="btn btn-sm task-incident-btn"
                           title={`#${task.incident_id} ${task.incident_title || 'Открыть'}`}
-                          style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block' }}
                           onClick={() => onOpenIncident && onOpenIncident(task.incident_id)}
                         >
-                          #{task.incident_id} {task.incident_title || 'Открыть'}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            #{task.incident_id} {task.incident_title || 'Открыть'}
+                          </span>
                         </button>
                       </td>
-                      <td style={{ minWidth: 160 }}>
+                      <td className="col-task-title">
                         <div style={{ fontWeight: 600 }}>{task.title}</div>
                         {task.description && <div className="muted">{task.description}</div>}
                         {task.due_date && (
@@ -221,7 +229,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                           </div>
                         )}
                       </td>
-                      <td style={{ minWidth: 200 }}>
+                      <td className="col-task-assignees">
                         <div className="assignee-badges" style={{ marginTop: 0, marginBottom: '6px' }}>
                           {(task.assignees && task.assignees.length > 0
                             ? task.assignees
@@ -235,6 +243,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                                 <button
                                   type="button"
                                   className="badge-remove"
+                                  disabled={reassigningId === task.id}
                                   onClick={() => handleRemoveAssignee(task, a.id)}
                                   title="Снять исполнителя"
                                 >
@@ -262,7 +271,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                           </select>
                         )}
                       </td>
-                      <td style={{ minWidth: 160 }}>
+                      <td className="col-task-files">
                         {(task.attachments || []).map((a) => (
                           <div key={a.id} className="attachment-inline">
                             <button
@@ -277,6 +286,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                               <button
                                 type="button"
                                 className="badge-remove"
+                                disabled={fileBusyId === task.id}
                                 onClick={() => handleDetachFile(task, a.id)}
                                 title="Открепить файл от задачи"
                               >
@@ -287,11 +297,12 @@ export default function TasksPage({ user, onOpenIncident }) {
                         ))}
                         {canEditOperational && !done && (
                           <label className="btn btn-sm btn-file" style={{ marginTop: '4px' }}>
-                            + файл
+                            {fileBusyId === task.id ? 'Загрузка...' : '+ файл'}
                             <input
                               type="file"
                               accept={ACCEPTED_FILE_TYPES}
                               style={{ display: 'none' }}
+                              disabled={fileBusyId === task.id}
                               onChange={(e) => handleUploadFile(task, e)}
                             />
                           </label>
@@ -302,7 +313,7 @@ export default function TasksPage({ user, onOpenIncident }) {
                           {task.status}
                         </span>
                       </td>
-                      <td style={{ minWidth: 150 }}>
+                      <td className="col-task-result">
                         {canEditOperational ? (
                           <input
                             type="text"

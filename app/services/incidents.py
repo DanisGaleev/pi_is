@@ -355,6 +355,10 @@ class IngestionService:
         if not urgent_roles:
             return
 
+        try:
+            sev_label = Severity.normalize(severity).label
+        except ValueError:
+            sev_label = str(severity)
         names_by_role = self.user_repo.get_names_by_role() if self.user_repo is not None else {}
         for role in urgent_roles:
             recipient_name = names_by_role.get(role.value, role.label)
@@ -364,7 +368,7 @@ class IngestionService:
                 recipient_name=recipient_name,
                 kind=f"urgent_dispatch_{role.value}",
                 message=(
-                    f"Срочно ({incident_type.value}, критичность: {severity}): "
+                    f"Срочно ({incident_type.value}, критичность: {sev_label}): "
                     f"инцидент #{incident.id} «{incident.title}»."
                 ),
             )
@@ -392,10 +396,21 @@ class IngestionService:
         if not isinstance(data, Mapping):
             raise ValidationError("Данные инцидента должны быть словарём")
 
+        raw_type = require_non_blank_enum_input(
+            data.get("incident_type"), IncidentType, "incident_type"
+        )
+        raw_source = require_non_blank_enum_input(data.get("source"), SourceType, "source")
+
+        normalized_type = IncidentType.normalize(raw_type)
+        incident_type = normalized_type.value
+        source = SourceType.normalize(raw_source).value
+
         try:
             has_pd = PdnFlag.from_bool_int(data.get("has_personal_data", 0)).to_bool_int()
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+        if normalized_type is IncidentType.DATA_LEAK:
+            has_pd = 1
         self.access_control.assert_create_incident_access(
             actor,
             has_personal_data=bool(has_pd),
@@ -403,13 +418,6 @@ class IngestionService:
 
         title = require_non_blank(data.get("title"), "title")
         description = optional_text(data.get("description"), "description")
-        raw_type = require_non_blank_enum_input(
-            data.get("incident_type"), IncidentType, "incident_type"
-        )
-        raw_source = require_non_blank_enum_input(data.get("source"), SourceType, "source")
-
-        incident_type = IncidentType.normalize(raw_type).value
-        source = SourceType.normalize(raw_source).value
         raw_severity = data.get("severity")
         if raw_severity is None or (isinstance(raw_severity, str) and not raw_severity.strip()):
             severity = Severity.MEDIUM.value

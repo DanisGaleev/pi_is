@@ -146,6 +146,12 @@ export default function SimulatorPage({ user, onOpenIncident }) {
   const canViewPdn = ['ib_specialist', 'it_head', 'lawyer', 'director', 'chief_accountant'].includes(
     user?.role
   );
+  const canCreatePdn = ['ib_specialist', 'it_head', 'director', 'chief_accountant'].includes(
+    user?.role
+  );
+  const availableIncidentTypes = canCreatePdn
+    ? INCIDENT_TYPES
+    : INCIDENT_TYPES.filter((t) => t !== 'Утечка ПДн');
   const [form, setForm] = useState(() => ({
     ...PRESETS[0].data,
     has_personal_data: canViewPdn ? PRESETS[0].data.has_personal_data : false,
@@ -293,7 +299,7 @@ export default function SimulatorPage({ user, onOpenIncident }) {
                 onChange={(e) => updateField('incident_type', e.target.value)}
               >
                 <option value="">— Автоклассификация по error_code/тексту —</option>
-                {INCIDENT_TYPES.map((t) => (
+                {availableIncidentTypes.map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>

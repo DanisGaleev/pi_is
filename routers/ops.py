@@ -308,8 +308,9 @@ def list_notifications(
     incident_id: int | None = Query(default=None),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    _user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
+    exclude_pdn = not container.access_service.can_view_pdn(user)
     return call_service(
         container.notification_service.list_notifications,
         recipient_role=recipient_role,
@@ -318,6 +319,7 @@ def list_notifications(
         incident_id=incident_id,
         date_from=date_from,
         date_to=date_to,
+        exclude_personal_data=exclude_pdn,
     )
 
 

@@ -1817,11 +1817,22 @@ class NotificationRepository(_BaseRepository):
         incident_id: int | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
+        exclude_personal_data: bool = False,
     ) -> list[Notification]:
         """List notifications ordered newest first, with optional search and filters."""
         clauses: list[str] = []
         params: list[Any] = []
 
+        if exclude_personal_data:
+            clauses.append(
+                "(n.incident_id IS NULL OR NOT EXISTS ("
+                "SELECT 1 FROM incidents inc_f WHERE inc_f.id = n.incident_id AND inc_f.has_personal_data = 1"
+                "))"
+            )
+            clauses.append(
+                "nk.code NOT IN ('pdn_lawyer_notice', 'pdn_accounting_notice', "
+                "'tg_pdn_lawyer_notice', 'tg_pdn_accounting_notice')"
+            )
         if recipient_role and recipient_role.strip():
             clauses.append(f"{_RECIPIENT_ROLE_EXPR} = ?")
             params.append(recipient_role.strip())

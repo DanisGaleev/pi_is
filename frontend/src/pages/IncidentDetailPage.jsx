@@ -47,7 +47,9 @@ const SEVERITIES = [
 
 const OUTCOMES = [
   "Устранен",
+  "Инцидент подтверждён",
   "Ложное срабатывание",
+  "Не удалось подтвердить",
   "Передано в СК/РКН",
   "Прочее",
 ];
@@ -135,6 +137,9 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
   const [taskDueDate, setTaskDueDate] = useState("");
   const [assignableUsers, setAssignableUsers] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [updatingStepIndex, setUpdatingStepIndex] = useState(null);
+  const [taskError, setTaskError] = useState("");
+  const [attachmentsError, setAttachmentsError] = useState("");
   const [incidentAttachments, setIncidentAttachments] = useState([]);
   const [uploadingIncidentFile, setUploadingIncidentFile] = useState(false);
 
@@ -159,16 +164,28 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
   const canViewTasks = !isLawyer;
   const [rknConfirmText, setRknConfirmText] = useState("");
 
-  async function loadAll() {
+  async function loadAll(isCancelled = () => false) {
     setLoading(true);
     setError("");
+    setAttachmentsError("");
     try {
-      const [incData, instrData, usersData, attachmentsData] = await Promise.all([
+      const [incData, instrData, usersData] = await Promise.all([
         getIncident(incidentId),
         listInstructions(),
         canEditOperational ? listUsers({ assignable: true }) : Promise.resolve([]),
-        listIncidentAttachments(incidentId).catch(() => []),
       ]);
+      if (isCancelled()) return;
+
+      let attachmentsData = Array.isArray(incData.attachments) ? incData.attachments : [];
+      try {
+        attachmentsData = await listIncidentAttachments(incidentId);
+      } catch (attErr) {
+        if (!isCancelled()) {
+          setAttachmentsError(attErr.message || "Не удалось обновить список вложений");
+        }
+      }
+      if (isCancelled()) return;
+
       setIncident(incData);
       setInstructions(instrData);
       setAssignableUsers(usersData);
@@ -184,6 +201,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
 
       if (incData.has_personal_data === 1 && canViewRkn) {
         const rknData = await getRkn(incidentId);
+        if (isCancelled()) return;
         setRkn(rknData);
         setRknDraft(rknData.rkn_draft || "");
       } else {
@@ -191,14 +209,22 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
         setRknDraft("");
       }
     } catch (err) {
-      setError(err.message || "Не удалось загрузить карточку инцидента");
+      if (!isCancelled()) {
+        setError(err.message || "Не удалось загрузить карточку инцидента");
+      }
     } finally {
-      setLoading(false);
+      if (!isCancelled()) {
+        setLoading(false);
+      }
     }
   }
 
   useEffect(() => {
-    loadAll();
+    let cancelled = false;
+    loadAll(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [incidentId]);
 
   useEffect(() => {
@@ -230,6 +256,15 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
 
   async function handleSaveClassification(e) {
     e.preventDefault();
+    if (isLawyer && !classForm.has_personal_data) {
+      const confirmed = window.confirm(
+        "После снятия признака ПДн доступ юриста к этому инциденту будет закрыт. Продолжить?"
+      );
+      if (!confirmed) {
+        setClassForm((prev) => ({ ...prev, has_personal_data: true }));
+        return;
+      }
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -244,6 +279,10 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
               : { has_personal_data: classForm.has_personal_data ? 1 : 0 }),
           };
       await updateIncident(incidentId, payload);
+      if (isLawyer && !classForm.has_personal_data) {
+        if (onBack) onBack();
+        return;
+      }
       setNotice("Классификация сохранена");
       await loadAll();
     } catch (err) {
@@ -254,6 +293,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
   }
 
   async function handleSaveRknDraft() {
+    const wasBlank = !rknDraft.trim();
     setSaving(true);
     setError("");
     setNotice("");
@@ -261,7 +301,11 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
       const updated = await updateRkn(incidentId, rknDraft);
       setRkn(updated);
       setRknDraft(updated.rkn_draft || "");
-      setNotice("Черновик уведомления РКН сохранен");
+      setNotice(
+        wasBlank && updated.is_auto_generated
+          ? "Черновик очищен — восстановлен автосгенерированный шаблон РКН"
+          : "Черновик уведомления РКН сохранен"
+      );
     } catch (err) {
       setError(err.message || "Не удалось сохранить черновик РКН");
     } finally {
@@ -303,23 +347,30 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
   }
 
   async function handleStepToggle(stepIndex, completed) {
+    setUpdatingStepIndex(stepIndex);
     setError("");
     try {
       await updateStep(incidentId, stepIndex, completed);
       await loadAll();
     } catch (err) {
       setError(err.message || "Не удалось обновить шаг инструкции");
+    } finally {
+      setUpdatingStepIndex(null);
     }
   }
 
   async function handleCreateTask(e) {
     e.preventDefault();
-    if (!taskTitle.trim()) return;
+    if (!taskTitle.trim()) {
+      setTaskError("Укажите поручение по задаче");
+      return;
+    }
     if (taskAssigneeIds.length === 0) {
-      setError("Выберите хотя бы одного исполнителя задачи");
+      setTaskError("Выберите хотя бы одного исполнителя задачи");
       return;
     }
     setSaving(true);
+    setTaskError("");
     setError("");
     setNotice("");
     try {
@@ -339,7 +390,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
       setNotice("Задача создана");
       await loadAll();
     } catch (err) {
-      setError(err.message || "Не удалось создать задачу");
+      setTaskError(err.message || "Не удалось создать задачу");
     } finally {
       setSaving(false);
     }
@@ -635,6 +686,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
             <span className="muted">Изображения, текст/логи, таблицы до 10 МБ</span>
           )}
         </div>
+        {attachmentsError && <div className="alert alert-error">{attachmentsError}</div>}
         {incidentAttachments.length === 0 ? (
           <div className="muted">Файлов пока нет.</div>
         ) : (
@@ -808,7 +860,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
                       <input
                         type="checkbox"
                         checked={done}
-                        disabled={!canEditOperational}
+                        disabled={!canEditOperational || updatingStepIndex === idx}
                         onChange={(e) =>
                           handleStepToggle(idx, e.target.checked)
                         }
@@ -832,6 +884,7 @@ export default function IncidentDetailPage({ incidentId, user, onBack }) {
           </div>
           {canEditOperational && (
           <form onSubmit={handleCreateTask} style={{ marginBottom: "14px" }}>
+            {taskError && <div className="alert alert-error">{taskError}</div>}
             <div className="form-field">
               <label htmlFor="task-title">Поручение *</label>
               <input

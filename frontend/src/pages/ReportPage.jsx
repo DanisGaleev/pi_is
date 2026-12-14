@@ -76,6 +76,7 @@ function BreakdownTable({ title, data, labels }) {
 export default function ReportPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
+  const [yearInput, setYearInput] = useState(String(now.getFullYear()));
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [report, setReport] = useState(null);
   const [byType, setByType] = useState(null);
@@ -126,8 +127,22 @@ export default function ReportPage() {
             type="number"
             min="2000"
             max="2100"
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value) || now.getFullYear())}
+            value={yearInput}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setYearInput(raw);
+              if (/^\d{4}$/.test(raw)) {
+                const parsed = Number(raw);
+                if (parsed >= 2000 && parsed <= 2100) {
+                  setYear(parsed);
+                }
+              }
+            }}
+            onBlur={() => {
+              if (!/^\d{4}$/.test(yearInput) || Number(yearInput) < 2000 || Number(yearInput) > 2100) {
+                setYearInput(String(year));
+              }
+            }}
             aria-label="Год"
           />
         </div>

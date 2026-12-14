@@ -165,7 +165,7 @@ export default function App() {
       setToken(res.token);
       setUser(res.user);
       setActiveTab('incidents');
-      setSelectedIncidentId(null);
+      setSelectedIncidentId(readInitialIncidentId());
     } catch (err) {
       setAuthError(err.message || 'Ошибка входа');
     } finally {
@@ -181,6 +181,7 @@ export default function App() {
 
   function handleLogout() {
     clearToken();
+    clearIncidentQueryParam();
     setUser(null);
     setSelectedIncidentId(null);
     setActiveTab('incidents');

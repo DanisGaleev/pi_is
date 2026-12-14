@@ -489,6 +489,25 @@ class TestTelegramNotificationServiceApi(unittest.TestCase):
         sent_to = [p["chat_id"] for m, p in self.tg_calls if m == "sendMessage"]
         self.assertEqual(sent_to, ["999888"])
 
+    def test_send_test_without_token_or_transport_returns_validation_error(self) -> None:
+        self.client.put(
+            "/api/telegram/config",
+            json={"bot_token": "", "enabled": True},
+            headers=self.ib_hdr,
+        )
+        prev_transport = container.telegram_service.telegram_adapter._transport
+        container.telegram_service.telegram_adapter._transport = None
+        try:
+            resp = self.client.post(
+                "/api/telegram/test",
+                json={"chat_id": "12345"},
+                headers=self.ib_hdr,
+            )
+            self.assertEqual(resp.status_code, 400, resp.text)
+            self.assertIn("Токен", resp.json()["detail"])
+        finally:
+            container.telegram_service.telegram_adapter._transport = prev_transport
+
 
 if __name__ == "__main__":
     unittest.main()

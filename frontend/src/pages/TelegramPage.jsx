@@ -45,6 +45,7 @@ export default function TelegramPage() {
   const [subs, setSubs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [busyAction, setBusyAction] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -76,7 +77,7 @@ export default function TelegramPage() {
       ]);
       setConfig(cfg);
       setSubs(subsData);
-      setBotToken(cfg.bot_token_masked || '');
+      setBotToken(cfg.bot_token || '');
       setEnabled(Boolean(cfg.enabled));
       setAppBaseUrl(cfg.app_base_url || '');
       setNotifyCreate(cfg.notify_on_create !== false);
@@ -106,12 +107,15 @@ export default function TelegramPage() {
         notify_on_status: notifyStatus,
         notify_on_escalation: notifyEscalation,
       };
-      if (botToken && botToken !== config?.bot_token_masked) {
-        payload.bot_token = botToken.trim();
+      const trimmedToken = botToken.trim();
+      if (trimmedToken && trimmedToken !== config?.bot_token) {
+        payload.bot_token = trimmedToken;
+      } else if (!trimmedToken && config?.has_token && config?.token_source === 'db') {
+        payload.bot_token = '';
       }
       const updated = await updateTelegramConfig(payload);
       setConfig(updated);
-      setBotToken(updated.bot_token_masked || '');
+      setBotToken(updated.bot_token || '');
       setNotice('Настройки Telegram сохранены');
     } catch (err) {
       setError(err.message || 'Не удалось сохранить настройки');
@@ -121,6 +125,7 @@ export default function TelegramPage() {
   }
 
   async function handleVerify() {
+    setBusyAction('verify');
     setError('');
     setNotice('');
     try {
@@ -133,10 +138,13 @@ export default function TelegramPage() {
       }
     } catch (err) {
       setError(err.message || 'Не удалось проверить соединение');
+    } finally {
+      setBusyAction('');
     }
   }
 
   async function handleDiscover() {
+    setBusyAction('discover');
     setError('');
     setNotice('');
     try {
@@ -147,21 +155,27 @@ export default function TelegramPage() {
       }
     } catch (err) {
       setError(err.message || 'Не удалось получить список чатов');
+    } finally {
+      setBusyAction('');
     }
   }
 
   async function handlePollCommands() {
+    setBusyAction('poll');
     setError('');
     setNotice('');
     try {
       const res = await pollTelegramUpdates();
-      setNotice(`Обработано входящих команд/обновлений: ${res.processed ?? 0}`);
+      setNotice(`Обработано команд: ${res.handled ?? 0} (получено обновлений: ${res.received ?? 0})`);
     } catch (err) {
       setError(err.message || 'Не удалось опросить обновления Telegram');
+    } finally {
+      setBusyAction('');
     }
   }
 
   async function handleSendTest() {
+    setBusyAction('test');
     setError('');
     setNotice('');
     try {
@@ -174,6 +188,8 @@ export default function TelegramPage() {
       }
     } catch (err) {
       setError(err.message || 'Не удалось отправить тестовое сообщение');
+    } finally {
+      setBusyAction('');
     }
   }
 
@@ -183,6 +199,7 @@ export default function TelegramPage() {
       setError('Укажите chat_id получателя');
       return;
     }
+    setBusyAction('create_sub');
     setError('');
     setNotice('');
     try {
@@ -197,26 +214,34 @@ export default function TelegramPage() {
       setNotice('Подписка добавлена');
     } catch (err) {
       setError(err.message || 'Не удалось добавить подписку');
+    } finally {
+      setBusyAction('');
     }
   }
 
   async function handleToggleSub(sub) {
+    setBusyAction(`toggle_${sub.id}`);
     setError('');
     try {
       await updateTelegramSubscription(sub.id, { active: !sub.active });
       await loadAll();
     } catch (err) {
       setError(err.message || 'Не удалось обновить подписку');
+    } finally {
+      setBusyAction('');
     }
   }
 
   async function handleDeleteSub(sub) {
+    setBusyAction(`delete_${sub.id}`);
     setError('');
     try {
       await deleteTelegramSubscription(sub.id);
       await loadAll();
     } catch (err) {
       setError(err.message || 'Не удалось удалить подписку');
+    } finally {
+      setBusyAction('');
     }
   }
 
@@ -310,14 +335,14 @@ export default function TelegramPage() {
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 10 }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+            <button type="submit" className="btn btn-primary" disabled={saving || Boolean(busyAction)}>
               {saving ? 'Сохранение...' : 'Сохранить'}
             </button>
-            <button type="button" className="btn" onClick={handleVerify}>
-              Проверить соединение с ботом
+            <button type="button" className="btn" disabled={saving || Boolean(busyAction)} onClick={handleVerify}>
+              {busyAction === 'verify' ? 'Проверка...' : 'Проверить соединение с ботом'}
             </button>
-            <button type="button" className="btn" onClick={handlePollCommands}>
-              Опросить команды бота
+            <button type="button" className="btn" disabled={saving || Boolean(busyAction)} onClick={handlePollCommands}>
+              {busyAction === 'poll' ? 'Опрос...' : 'Опросить команды бота'}
             </button>
           </div>
         </form>
@@ -359,10 +384,10 @@ export default function TelegramPage() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        <button type="button" className="btn btn-sm" onClick={() => handleToggleSub(s)}>
+                        <button type="button" className="btn btn-sm" disabled={Boolean(busyAction)} onClick={() => handleToggleSub(s)}>
                           {s.active ? 'Выключить' : 'Включить'}
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDeleteSub(s)}>
+                        <button type="button" className="btn btn-sm btn-danger" disabled={Boolean(busyAction)} onClick={() => handleDeleteSub(s)}>
                           Удалить
                         </button>
                       </div>
@@ -449,16 +474,16 @@ export default function TelegramPage() {
               </span>
             </label>
           </div>
-          <button type="submit" className="btn btn-primary btn-sm">
-            Добавить получателя
+          <button type="submit" className="btn btn-primary btn-sm" disabled={Boolean(busyAction)}>
+            {busyAction === 'create_sub' ? 'Добавление...' : 'Добавить получателя'}
           </button>
         </form>
 
         <div className="grid-2" style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '14px' }}>
           <div>
             <h3 style={{ marginBottom: 8 }}>Поиск chat_id</h3>
-            <button type="button" className="btn btn-sm" onClick={handleDiscover}>
-              Найти новые chat_id (по сообщениям боту)
+            <button type="button" className="btn btn-sm" disabled={Boolean(busyAction)} onClick={handleDiscover}>
+              {busyAction === 'discover' ? 'Поиск...' : 'Найти новые chat_id (по сообщениям боту)'}
             </button>
             {discovered.length > 0 && (
               <ul className="timeline" style={{ marginTop: '8px' }}>
@@ -492,8 +517,8 @@ export default function TelegramPage() {
                 placeholder="Chat ID или пусто для всех активных"
               />
             </div>
-            <button type="button" className="btn btn-sm" onClick={handleSendTest}>
-              Отправить тест
+            <button type="button" className="btn btn-sm" disabled={Boolean(busyAction)} onClick={handleSendTest}>
+              {busyAction === 'test' ? 'Отправка...' : 'Отправить тест'}
             </button>
           </div>
         </div>

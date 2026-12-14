@@ -100,6 +100,13 @@ class InstructionService:
         )
         if incident is None:
             raise NotFoundError("Инцидент не найден")
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or step_index < 0:
+            raise ValidationError("Индекс шага инструкции должен быть неотрицательным целым числом")
+        if incident.instruction_id is None:
+            raise ValidationError("Для инцидента не выбрана инструкция")
+        instruction = self.instruction_repo.get_by_id(incident.instruction_id)
+        if instruction is None or step_index >= len(instruction.steps):
+            raise ValidationError("Указанный шаг инструкции не существует")
 
         now = utc_now()
         progress = self.instruction_repo.upsert_progress(
@@ -679,6 +686,7 @@ class NotificationService:
         incident_id: int | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
+        exclude_personal_data: bool = False,
     ) -> list[dict[str, Any]]:
         """List notifications ordered newest first, optionally filtered by search and facets."""
         if isinstance(recipient_role, Role):
@@ -695,6 +703,7 @@ class NotificationService:
                 incident_id=incident_id,
                 date_from=date_from,
                 date_to=date_to,
+                exclude_personal_data=exclude_personal_data,
             )
         except ValueError as exc:
             raise ValidationError(f"Некорректный формат даты: {exc}") from exc
@@ -775,9 +784,13 @@ class EscalationService:
         )
 
     def _escalation_30m_message(self, incident: Incident) -> str:
+        try:
+            sev_label = Severity.normalize(incident.severity).label
+        except ValueError:
+            sev_label = str(incident.severity)
         return (
             f"Эскалация: инцидент #{incident.id} «{incident.title}» "
-            f"(критичность: {incident.severity}) не взят в работу более {self.timeout_min} минут."
+            f"(критичность: {sev_label}) не взят в работу более {self.timeout_min} минут."
         )
 
     def _escalate_unaccepted(
